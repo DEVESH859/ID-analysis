@@ -1,0 +1,8 @@
+# Student data and downloaded attachments must stay local.
+*.xlsx
+*.xls
+*.csv
+*.tsv
+*.zip
+work/
+outputs/

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Neo ID lookup</title>
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body>
+  <main>
+    <header><div class="mark">N</div><div><h1>Neo ID lookup</h1><p>Student details beside Gmail</p></div></header>
+    <section class="upload">
+      <label for="file">Upload student Excel sheet</label>
+      <input id="file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+      <p id="dataset" class="muted">No sheet loaded</p>
+    </section>
+    <details class="list-analysis">
+      <summary>Analyse an uploaded Neo ID list</summary>
+      <p class="muted">Upload another Excel file with Neo IDs. Matches use the student details saved above.</p>
+      <input id="list-file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Upload Neo ID list">
+      <p id="list-status" role="status" aria-live="polite"></p>
+      <div id="list-results" class="list-results" aria-label="Neo ID list matches"></div>
+      <div id="list-detail"></div>
+    </details>
+    <section class="auto">
+      <h2>People in this email or Excel attachment</h2>
+      <p id="status" role="status" aria-live="polite">Open a Gmail message to see matching students automatically.</p>
+    </section>
+    <section id="results" aria-label="Search results"></section>
+    <details class="manual"><summary>Search the sheet manually</summary>
+      <label for="query">Neo ID, email, registration number, or name</label>
+      <input id="query" type="search" placeholder="Optional search" autocomplete="off">
+    </details>
+    <footer><span>Stored only in this Chrome profile.</span><button id="clear" type="button">Remove data</button></footer>
+  </main>
+  <script type="module" src="panel.js"></script>
+</body>
+</html>
