@@ -103,22 +103,24 @@ export async function readXlsx(file) {
     }).filter(row => row.some(value => value !== '' && value != null));
     if (!rows.length) continue;
     const headers = rows[0].map(v => String(v ?? '').trim());
-    const score = ['Neo ID', 'Email', 'Full Name'].filter(h => headers.some(x => x.toLowerCase() === h.toLowerCase())).length;
+    const score = Number(headers.some(h => /\bid$/i.test(h))) +
+      ['Email', 'Full Name'].filter(h => headers.some(x => x.toLowerCase() === h.toLowerCase())).length;
     if (!best || score > best.score) best = {score, headers, rows: rows.slice(1), sheetName: sheet.getAttribute('name')};
   }
-  if (!best || best.score < 2 || !best.headers.some(h => h.toLowerCase() === 'neo id')) {
-    throw new Error('No sheet with Neo ID and student details was found.');
+  const idHeader = best?.headers.find(h => /\bid$/i.test(h));
+  if (!best || best.score < 2 || !idHeader) {
+    throw new Error('No sheet with an ID column and student details was found.');
   }
   const records = best.rows.map(row => Object.fromEntries(best.headers.map((header, index) => {
     let value = row[index] ?? '';
     if (typeof value === 'number' && /date of birth|^dob$|^date$/i.test(header)) value = dateFromSerial(value);
     return [header, String(value).trim()];
-  }))).filter(record => record['Neo ID'] || Object.values(record).some(Boolean));
+  }))).filter(record => record[idHeader] || Object.values(record).some(Boolean));
   return {headers: best.headers, records, sheetName: best.sheetName};
 }
 
-// Attachment lists may have only a Neo ID column, with no name or email column.
-export async function readNeoIdsFromXlsx(file) {
+// Attachment lists may have only an ID column, with no name or email column.
+export async function readIdsFromXlsx(file) {
   const files = await unzip(await file.arrayBuffer());
   const sharedSource = files.get('xl/sharedStrings.xml');
   const shared = sharedSource ? nodes(xml(sharedSource), 'si').map(si => si.textContent || '') : [];
@@ -137,8 +139,8 @@ export async function readNeoIdsFromXlsx(file) {
       }
       return values;
     });
-    const headerRow = rows.findIndex(row => row.some(value => /^neo\s*id$/i.test(String(value || '').trim())));
-    const idColumn = headerRow < 0 ? -1 : rows[headerRow].findIndex(value => /^neo\s*id$/i.test(String(value || '').trim()));
+    const headerRow = rows.findIndex(row => row.some(value => /\bid$/i.test(String(value || '').trim())));
+    const idColumn = headerRow < 0 ? -1 : rows[headerRow].findIndex(value => /\bid$/i.test(String(value || '').trim()));
     for (const row of rows.slice(headerRow < 0 ? 0 : headerRow + 1)) {
       const values = idColumn < 0 ? row : [row[idColumn]];
       for (const value of values) {

@@ -1,4 +1,4 @@
-import { readXlsx, readNeoIdsFromXlsx } from './xlsx.js';
+import { readXlsx, readIdsFromXlsx } from './xlsx.js';
 
 const $ = id => document.getElementById(id);
 let dataset = null;
@@ -6,12 +6,15 @@ let mailIds = [];
 let attachmentIds = [];
 let attachmentFiles = [];
 let gmailOpen = false;
-let selectedNeoId = null;
+let selectedId = null;
 let selectedTabId = null;
 let uploadedListIds = [];
 let uploadedListName = '';
 const labels = { 'Sno': 'S. No.', 'Resume URL': 'Resume URL' };
 const normalize = value => String(value ?? '').trim().toLowerCase();
+const idHeader = () => dataset?.headers?.find(header => normalize(header) === 'id') ||
+  dataset?.headers?.find(header => /\bid$/i.test(header)) || 'ID';
+const recordId = record => record?.[idHeader()] || '';
 
 function setStatus(message, error = false) {
   $('status').textContent = message;
@@ -34,16 +37,16 @@ function createRecordCard(record) {
   const card = document.createElement('article');
   card.className = 'card';
   const heading = document.createElement('h2');
-  heading.textContent = record['Full Name'] || record['Neo ID'] || 'Student';
+  heading.textContent = record['Full Name'] || recordId(record) || 'Student';
   const subtitle = document.createElement('p');
   subtitle.className = 'subtitle';
-  subtitle.textContent = `Neo ID: ${record['Neo ID'] || '—'}`;
+  subtitle.textContent = `ID: ${recordId(record) || '—'}`;
   const fields = document.createElement('dl');
   fields.className = 'fields';
   for (const header of dataset.headers) {
     if (!header) continue;
     const dt = document.createElement('dt');
-    dt.textContent = labels[header] || header;
+    dt.textContent = /\bid$/i.test(header) ? 'ID' : labels[header] || header;
     const dd = document.createElement('dd');
     const value = record[header] || '—';
     const url = header.toLowerCase().includes('url') ? safeUrl(value) : null;
@@ -69,14 +72,14 @@ function renderUploadedList() {
   $('list-results').replaceChildren();
   $('list-detail').replaceChildren();
   if (!uploadedListIds.length) {
-    $('list-status').textContent = uploadedListName ? `No Neo IDs found in ${uploadedListName}.` : '';
+    $('list-status').textContent = uploadedListName ? `No IDs found in ${uploadedListName}.` : '';
     return;
   }
   if (!dataset) {
     $('list-status').textContent = 'Upload the student master sheet to compare this list.';
     return;
   }
-  const byId = new Map(dataset.records.map(record => [normalize(record['Neo ID']), record]));
+  const byId = new Map(dataset.records.map(record => [normalize(recordId(record)), record]));
   let matched = 0;
   const fragment = document.createDocumentFragment();
   for (const id of uploadedListIds) {
@@ -101,35 +104,35 @@ function renderUploadedList() {
     fragment.append(row);
   }
   $('list-results').append(fragment);
-  $('list-status').textContent = `${matched} of ${uploadedListIds.length} Neo IDs matched ${dataset.fileName}. Click a highlighted row for full details.`;
+  $('list-status').textContent = `${matched} of ${uploadedListIds.length} IDs matched ${dataset.fileName}. Click a highlighted row for full details.`;
 }
 function showMailMatches() {
   if ($('query').value.trim()) return;
   clearResults();
   if (!dataset) { setStatus('Upload the Excel sheet once to start automatic matching.'); return; }
-  if (selectedNeoId) {
-    const selected = dataset.records.find(record => normalize(record['Neo ID']) === normalize(selectedNeoId));
+  if (selectedId) {
+    const selected = dataset.records.find(record => normalize(recordId(record)) === normalize(selectedId));
     if (selected) {
       showRecord(selected);
-      setStatus('Selected from the highlighted Neo ID in Gmail.');
+      setStatus('Selected from the highlighted ID in Gmail.');
       return;
     }
-    selectedNeoId = null;
+    selectedId = null;
   }
   if (!gmailOpen) { setStatus('Open a Gmail message to see matching students automatically.'); return; }
   const allIds = [...new Set([...mailIds, ...attachmentIds])];
   if (!allIds.length) {
     const loading = attachmentFiles.some(file => file.loading);
     const failed = attachmentFiles.some(file => file.error);
-    setStatus(loading ? 'Scanning Excel attachment…' : failed ? 'Could not read an Excel attachment from Gmail.' : 'No Neo IDs found in this message or its Excel attachments.', failed);
+    setStatus(loading ? 'Scanning Excel attachment…' : failed ? 'Could not read an Excel attachment from Gmail.' : 'No IDs found in this message or its Excel attachments.', failed);
     return;
   }
-  const byId = new Map(dataset.records.map(record => [normalize(record['Neo ID']), record]));
+  const byId = new Map(dataset.records.map(record => [normalize(recordId(record)), record]));
   const matches = allIds.map(id => byId.get(normalize(id))).filter(Boolean);
   const sources = [mailIds.length ? 'email' : '', attachmentFiles.length ? `${attachmentFiles.length} Excel attachment${attachmentFiles.length === 1 ? '' : 's'}` : ''].filter(Boolean).join(' and ');
   const note = attachmentFiles.some(file => file.error) ? ' Some Excel attachments could not be read.' :
     attachmentFiles.some(file => file.loading) ? ' Scanning Excel attachment…' : '';
-  setStatus(`${matches.length} of ${allIds.length} Neo ID${allIds.length === 1 ? '' : 's'} from ${sources} matched the sheet.${note}`, attachmentFiles.some(file => file.error));
+  setStatus(`${matches.length} of ${allIds.length} ID${allIds.length === 1 ? '' : 's'} from ${sources} matched the sheet.${note}`, attachmentFiles.some(file => file.error));
   if (!matches.length) return;
   for (const record of matches) $('results').append(createRecordCard(record));
 }
@@ -150,7 +153,7 @@ function showMatches(matches) {
     const name = document.createElement('strong');
     name.textContent = record['Full Name'] || 'Student';
     const meta = document.createElement('span');
-    meta.textContent = `${record['Neo ID'] || 'No Neo ID'} · ${record['Email'] || 'No email'}`;
+    meta.textContent = `${recordId(record) || 'No ID'} · ${record['Email'] || 'No email'}`;
     button.append(name, meta);
     button.addEventListener('click', () => showRecord(record));
     $('results').append(button);
@@ -161,10 +164,11 @@ function search(query) {
   if (!dataset) { clearResults(); return; }
   const term = normalize(query);
   if (!term) { showMailMatches(); return; }
-  const exact = dataset.records.filter(record =>
-    ['Neo ID', 'Email', 'Registration Number'].some(key => normalize(record[key]) === term));
+  const exact = dataset.records.filter(record => normalize(recordId(record)) === term ||
+    ['Email', 'Registration Number'].some(key => normalize(record[key]) === term));
   const matches = exact.length ? exact : dataset.records.filter(record =>
-    ['Neo ID', 'Email', 'Registration Number', 'Full Name'].some(key => normalize(record[key]).includes(term)));
+    normalize(recordId(record)).includes(term) ||
+    ['Email', 'Registration Number', 'Full Name'].some(key => normalize(record[key]).includes(term)));
   showMatches(matches);
   if (matches.length <= 50) setStatus(`${matches.length} manual match${matches.length === 1 ? '' : 'es'}. Clear search to return to the email.`);
 }
@@ -173,24 +177,24 @@ async function scanActiveTab() {
   try {
     const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
     if (selectedTabId && tab?.id !== selectedTabId) {
-      selectedNeoId = null;
+      selectedId = null;
       selectedTabId = null;
     }
     gmailOpen = Boolean(tab?.id && /^https:\/\/mail\.google\.com\//.test(tab.url || ''));
     if (!gmailOpen) { mailIds = []; attachmentIds = []; attachmentFiles = []; showMailMatches(); return; }
     let response;
     try {
-      response = await chrome.tabs.sendMessage(tab.id, {type: 'GET_VISIBLE_NEO_IDS'});
+      response = await chrome.tabs.sendMessage(tab.id, {type: 'GET_VISIBLE_IDS'});
     } catch {
       // A Gmail tab that was already open when the extension was installed needs injection once.
       await chrome.scripting.executeScript({target: {tabId: tab.id}, files: ['content.js']});
-      response = await chrome.tabs.sendMessage(tab.id, {type: 'GET_VISIBLE_NEO_IDS'});
+      response = await chrome.tabs.sendMessage(tab.id, {type: 'GET_VISIBLE_IDS'});
     }
     mailIds = Array.isArray(response?.ids) ? response.ids : [];
     attachmentIds = Array.isArray(response?.attachmentIds) ? response.attachmentIds : [];
     attachmentFiles = Array.isArray(response?.attachmentFiles) ? response.attachmentFiles : [];
-    if (selectedNeoId && ![...mailIds, ...attachmentIds].some(id => normalize(id) === normalize(selectedNeoId))) {
-      selectedNeoId = null;
+    if (selectedId && ![...mailIds, ...attachmentIds].some(id => normalize(id) === normalize(selectedId))) {
+      selectedId = null;
       selectedTabId = null;
     }
     showMailMatches();
@@ -205,14 +209,14 @@ async function scanActiveTab() {
 
 chrome.runtime.onMessage.addListener((message, sender) => {
   if (message?.type === 'SHOW_ATTACHMENT_MATCHES') {
-    selectedNeoId = null;
+    selectedId = null;
     selectedTabId = null;
     $('query').value = '';
     scanActiveTab();
     return;
   }
-  if (message?.type === 'SHOW_NEO_ID' && message.selected) {
-    selectedNeoId = message.selected.id;
+  if (message?.type === 'SHOW_ID' && message.selected) {
+    selectedId = message.selected.id;
     selectedTabId = message.selected.tabId;
     $('query').value = '';
     showMailMatches();
@@ -228,22 +232,22 @@ chrome.runtime.onMessage.addListener((message, sender) => {
     });
     return;
   }
-  if (message?.type !== 'NEO_IDS_IN_MAIL' || !sender.tab?.id) return;
+  if (message?.type !== 'IDS_IN_MAIL' || !sender.tab?.id) return;
   chrome.tabs.query({active: true, currentWindow: true}).then(([tab]) => {
     if (tab?.id !== sender.tab.id) return;
     gmailOpen = true;
     mailIds = Array.isArray(message.ids) ? message.ids : [];
-    if (selectedNeoId && ![...mailIds, ...attachmentIds].some(id => normalize(id) === normalize(selectedNeoId))) {
-      selectedNeoId = null;
+    if (selectedId && ![...mailIds, ...attachmentIds].some(id => normalize(id) === normalize(selectedId))) {
+      selectedId = null;
       selectedTabId = null;
     }
     showMailMatches();
   });
 });
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== 'session' || !changes.selectedNeoId?.newValue) return;
-  selectedNeoId = changes.selectedNeoId.newValue.id;
-  selectedTabId = changes.selectedNeoId.newValue.tabId;
+  if (area !== 'session' || !changes.selectedId?.newValue) return;
+  selectedId = changes.selectedId.newValue.id;
+  selectedTabId = changes.selectedId.newValue.tabId;
   $('query').value = '';
   showMailMatches();
 });
@@ -277,13 +281,13 @@ $('list-file').addEventListener('change', async event => {
   if (!file) return;
   try {
     if (!dataset) throw new Error('Upload the student master sheet first.');
-    if (!/\.xlsx$/i.test(file.name)) throw new Error('Choose an .xlsx Neo ID list.');
+    if (!/\.xlsx$/i.test(file.name)) throw new Error('Choose an .xlsx ID list.');
     $('list-status').textContent = `Reading ${file.name}…`;
-    uploadedListIds = await readNeoIdsFromXlsx(file);
+    uploadedListIds = await readIdsFromXlsx(file);
     uploadedListName = file.name;
     renderUploadedList();
   } catch (error) {
-    $('list-status').textContent = error.message || 'Could not scan the Neo ID list.';
+    $('list-status').textContent = error.message || 'Could not scan the ID list.';
     $('list-status').classList.add('error');
   }
   finally { event.target.value = ''; }
@@ -300,8 +304,8 @@ $('clear').addEventListener('click', async () => {
 
 const stored = await chrome.storage.local.get('dataset');
 dataset = stored.dataset || null;
-const selection = await chrome.storage.session.get('selectedNeoId');
-selectedNeoId = selection.selectedNeoId?.id || null;
-selectedTabId = selection.selectedNeoId?.tabId || null;
+const selection = await chrome.storage.session.get('selectedId');
+selectedId = selection.selectedId?.id || null;
+selectedTabId = selection.selectedId?.tabId || null;
 updateDatasetLabel();
 await scanActiveTab();

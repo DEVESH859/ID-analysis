@@ -1,12 +1,12 @@
 {
   "manifest_version": 3,
-  "name": "Neo ID Lookup for Gmail",
-  "version": "1.5.0",
-  "description": "Match Neo IDs from Gmail messages, Excel attachments, and uploaded lists against a local student sheet.",
+  "name": "ID Lookup for Gmail",
+  "version": "1.6.0",
+  "description": "Match IDs from Gmail messages, Excel attachments, and uploaded lists against a local student sheet.",
   "minimum_chrome_version": "116",
   "permissions": ["sidePanel", "storage", "scripting"],
   "host_permissions": ["https://mail.google.com/*"],
-  "action": {"default_title": "Open Neo ID lookup"},
+  "action": {"default_title": "Open ID lookup"},
   "background": {"service_worker": "background.js"},
   "content_scripts": [{
     "matches": ["https://mail.google.com/*"],

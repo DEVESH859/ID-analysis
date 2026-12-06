@@ -1,6 +1,6 @@
-// Highlight matching Neo IDs without replacing or moving the Gmail message.
-if (!globalThis.__neoIdLookupInstalled) {
-  globalThis.__neoIdLookupInstalled = true;
+// Highlight matching IDs without replacing or moving the Gmail message.
+if (!globalThis.__idLookupInstalled) {
+  globalThis.__idLookupInstalled = true;
   const ID_PATTERN = /\b[A-Z0-9]{8}\b/gi;
   let recordIds = new Set();
   let timer = null;
@@ -9,10 +9,10 @@ if (!globalThis.__neoIdLookupInstalled) {
   const attachmentCache = new Map();
 
   function ensureStyle() {
-    if (document.getElementById('neo-id-lookup-style')) return;
+    if (document.getElementById('id-lookup-style')) return;
     const style = document.createElement('style');
-    style.id = 'neo-id-lookup-style';
-    style.textContent = `.neo-id-lookup-match{background:#ffe08a!important;color:#17243a!important;border-radius:3px;box-shadow:0 0 0 2px #ffe08a;cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px}.neo-id-lookup-match:hover,.neo-id-lookup-match:focus{background:#ffca4a!important;box-shadow:0 0 0 3px #ffca4a;outline:2px solid #1764d6;outline-offset:2px}.neo-id-attachment-badge{display:inline-block!important;margin:4px 6px!important;padding:4px 8px!important;border:1px solid #b9cdee!important;border-radius:8px!important;background:#f5f9ff!important;color:#174ea6!important;font:600 12px Arial,sans-serif!important;cursor:pointer!important}.neo-id-attachment-badge:disabled{opacity:.7;cursor:default!important}`;
+    style.id = 'id-lookup-style';
+    style.textContent = `.id-lookup-match{background:#ffe08a!important;color:#17243a!important;border-radius:3px;box-shadow:0 0 0 2px #ffe08a;cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px}.id-lookup-match:hover,.id-lookup-match:focus{background:#ffca4a!important;box-shadow:0 0 0 3px #ffca4a;outline:2px solid #1764d6;outline-offset:2px}.id-attachment-badge{display:inline-block!important;margin:4px 6px!important;padding:4px 8px!important;border:1px solid #b9cdee!important;border-radius:8px!important;background:#f5f9ff!important;color:#174ea6!important;font:600 12px Arial,sans-serif!important;cursor:pointer!important}.id-attachment-badge:disabled{opacity:.7;cursor:default!important}`;
     (document.head || document.documentElement).append(style);
   }
   function idsIn(body) {
@@ -81,15 +81,15 @@ if (!globalThis.__neoIdLookupInstalled) {
     for (const candidate of candidates) {
       const state = attachmentCache.get(candidate.url);
       let badge = candidate.link.nextElementSibling;
-      if (!badge?.classList.contains('neo-id-attachment-badge')) {
+      if (!badge?.classList.contains('id-attachment-badge')) {
         badge = document.createElement('button');
         badge.type = 'button';
-        badge.className = 'neo-id-attachment-badge';
+        badge.className = 'id-attachment-badge';
         candidate.link.insertAdjacentElement('afterend', badge);
       }
       const count = (state?.ids || []).filter(id => recordIds.has(id)).length;
-      const label = state?.loading ? 'Scanning Neo IDs…' : state?.error ? 'Neo ID scan unavailable' :
-        `${count} matching Neo ID${count === 1 ? '' : 's'} · View`;
+      const label = state?.loading ? 'Scanning IDs…' : state?.error ? 'ID scan unavailable' :
+        `${count} matching ID${count === 1 ? '' : 's'} · View`;
       if (badge.textContent !== label) badge.textContent = label;
       badge.disabled = Boolean(state?.loading || state?.error || !count);
       badge.onclick = event => {
@@ -108,8 +108,8 @@ if (!globalThis.__neoIdLookupInstalled) {
       if (length > 15 * 1024 * 1024) throw new Error('Attachment is too large');
       const blob = await response.blob();
       if (blob.size > 15 * 1024 * 1024) throw new Error('Attachment is too large');
-      const {readNeoIdsFromXlsx} = await import(chrome.runtime.getURL('xlsx.js'));
-      const ids = await readNeoIdsFromXlsx(new File([blob], candidate.name));
+      const {readIdsFromXlsx} = await import(chrome.runtime.getURL('xlsx.js'));
+      const ids = await readIdsFromXlsx(new File([blob], candidate.name));
       attachmentCache.set(candidate.url, {ids});
     } catch (error) {
       attachmentCache.set(candidate.url, {ids: [], error: String(error.message || error)});
@@ -119,50 +119,50 @@ if (!globalThis.__neoIdLookupInstalled) {
     publishAttachmentState(current);
   }
   function openPerson(id) {
-    chrome.runtime.sendMessage({type: 'OPEN_NEO_ID', id}).catch(() => {});
+    chrome.runtime.sendMessage({type: 'OPEN_ID', id}).catch(() => {});
   }
   function makeHighlight(value) {
     const span = document.createElement('span');
-    span.className = 'neo-id-lookup-match';
-    span.dataset.neoId = value.toUpperCase();
+    span.className = 'id-lookup-match';
+    span.dataset.lookupId = value.toUpperCase();
     span.tabIndex = 0;
     span.setAttribute('role', 'button');
-    span.title = 'Show student details in the Neo ID sidebar';
+    span.title = 'Show student details in the ID sidebar';
     span.textContent = value;
     span.addEventListener('click', event => {
       event.preventDefault();
       event.stopPropagation();
-      openPerson(span.dataset.neoId);
+      openPerson(span.dataset.lookupId);
     });
     span.addEventListener('keydown', event => {
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
-        openPerson(span.dataset.neoId);
+        openPerson(span.dataset.lookupId);
       }
     });
     return span;
   }
   function highlight(body) {
     const ids = idsIn(body).filter(id => recordIds.has(id));
-    const existing = [...body.querySelectorAll('.neo-id-lookup-match')];
+    const existing = [...body.querySelectorAll('.id-lookup-match')];
     const signature = ids.join('|');
     const hasUnwrappedMatch = () => {
       const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
       while (walker.nextNode()) {
         const node = walker.currentNode;
         const parent = node.parentElement;
-        if (!parent || parent.closest('a,script,style,textarea,input,[contenteditable="true"],.neo-id-lookup-match')) continue;
+        if (!parent || parent.closest('a,script,style,textarea,input,[contenteditable="true"],.id-lookup-match')) continue;
         if ([...node.textContent.matchAll(ID_PATTERN)].some(match => recordIds.has(match[0].toUpperCase()))) return true;
       }
       return false;
     };
-    if (body.__neoIdHighlightSignature === signature && !hasUnwrappedMatch()) return;
+    if (body.__idHighlightSignature === signature && !hasUnwrappedMatch()) return;
     for (const span of existing) {
       const parent = span.parentNode;
       span.replaceWith(document.createTextNode(span.textContent));
       parent?.normalize();
     }
-    body.__neoIdHighlightSignature = signature;
+    body.__idHighlightSignature = signature;
     if (!ids.length) return;
     ensureStyle();
     const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
@@ -194,7 +194,7 @@ if (!globalThis.__neoIdLookupInstalled) {
     const signature = [...ids].join('|');
     if (signature !== lastPublished) {
       lastPublished = signature;
-      chrome.runtime.sendMessage({type: 'NEO_IDS_IN_MAIL', ids: [...ids]}).catch(() => {});
+      chrome.runtime.sendMessage({type: 'IDS_IN_MAIL', ids: [...ids]}).catch(() => {});
     }
     const candidates = attachmentCandidates();
     if (recordIds.size) {
@@ -210,13 +210,15 @@ if (!globalThis.__neoIdLookupInstalled) {
     timer = setTimeout(scan, 250);
   }
   function useDataset(dataset) {
-    recordIds = new Set((dataset?.records || []).map(record => String(record['Neo ID'] || '').trim().toUpperCase()));
-    for (const body of visibleBodies()) body.__neoIdHighlightSignature = null;
+    const header = dataset?.headers?.find(value => String(value).trim().toLowerCase() === 'id') ||
+      dataset?.headers?.find(value => /\bid$/i.test(String(value))) || 'ID';
+    recordIds = new Set((dataset?.records || []).map(record => String(record[header] || '').trim().toUpperCase()));
+    for (const body of visibleBodies()) body.__idHighlightSignature = null;
     schedule();
   }
 
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-    if (message?.type === 'GET_VISIBLE_NEO_IDS') {
+    if (message?.type === 'GET_VISIBLE_IDS') {
       const candidates = attachmentCandidates();
       sendResponse({ids: visibleIds(), attachmentIds: attachmentIds(candidates),
         attachmentFiles: candidates.map(candidate => ({name: candidate.name, count: attachmentCache.get(candidate.url)?.ids?.length || 0,
